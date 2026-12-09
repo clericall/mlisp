@@ -1,0 +1,16 @@
+name = "mlesp-offsets"
+main = "worker.js"
+compatibility_date = "2024-11-06"
+
+# KV namespace holding the offsets, one entry per game build.
+# Created with:  wrangler kv namespace create OFFSETS
+# then paste the id it prints below.
+[[kv_namespaces]]
+binding = "OFFSETS"
+id = "PASTE_ID_FROM_wrangler_kv_namespace_create_HERE"
+
+# Secrets are NOT set here on purpose. Do not commit them.
+#   npx wrangler secret put KEYAUTH_NAME
+#   npx wrangler secret put KEYAUTH_OWNERID
+#   npx wrangler secret put KEYAUTH_VER
+#   npx wrangler secret put ADMIN_TOKEN

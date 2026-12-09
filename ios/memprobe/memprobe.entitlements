@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Run as a platform binary, so taskgated/AMFI treat the probe like a
+         system process instead of a sandboxed app. Required for task_for_pid
+         on most jailbreaks. -->
+    <key>platform-application</key>
+    <true/>
+
+    <!-- The private entitlement that actually grants task_for_pid(2) on other
+         processes. Present on debugserver and the SpringBoard debug path. -->
+    <key>com.apple.system-task-ports</key>
+    <true/>
+    <key>task_for_pid-allow</key>
+    <true/>
+
+    <!-- Escape the app container so /var/jb paths and sysctl work normally. -->
+    <key>com.apple.private.security.no-container</key>
+    <true/>
+    <key>com.apple.private.security.container-required</key>
+    <false/>
+
+    <!-- Allow loading libproc.dylib from /usr/lib even though it is not in the
+         app's own signed library set. -->
+    <key>com.apple.private.skip-library-validation</key>
+    <true/>
+
+    <!-- Debug builds only; harmless for a probe that is not an .app. -->
+    <key>get-task-allow</key>
+    <true/>
+</dict>
+</plist>

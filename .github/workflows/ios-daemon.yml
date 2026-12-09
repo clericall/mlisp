@@ -1,0 +1,48 @@
+name: ios-daemon
+
+on:
+  push:
+    paths:
+      - "ios/daemon/**"
+      - "shared/Protocol.h"
+      - ".github/workflows/ios-daemon.yml"
+  pull_request:
+    paths:
+      - "ios/daemon/**"
+      - "shared/Protocol.h"
+      - ".github/workflows/ios-daemon.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode / SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Build daemon
+        run: |
+          chmod +x ios/daemon/build.sh
+          cd ios/daemon
+          ./build.sh
+
+      - name: Sign with ldid
+        run: |
+          brew install ldid
+          cd ios/daemon
+          ldid -S daemon.entitlements mlespd
+          ldid -e mlespd
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlespd-ios-arm64
+          path: |
+            ios/daemon/mlespd
+            ios/daemon/daemon.entitlements
+            ios/daemon/com.mlesp.daemon.plist
+          if-no-files-found: error

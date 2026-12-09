@@ -1,0 +1,45 @@
+name: ios-memprobe
+
+on:
+  push:
+    paths:
+      - "ios/memprobe/**"
+      - ".github/workflows/ios-memprobe.yml"
+  pull_request:
+    paths:
+      - "ios/memprobe/**"
+      - ".github/workflows/ios-memprobe.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode / SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Build probe
+        run: |
+          chmod +x ios/memprobe/build.sh
+          cd ios/memprobe
+          ./build.sh
+
+      - name: Sign with ldid
+        run: |
+          brew install ldid
+          cd ios/memprobe
+          ldid -S memprobe.entitlements memprobe
+          ldid -e memprobe
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: memprobe-ios-arm64
+          path: |
+            ios/memprobe/memprobe
+            ios/memprobe/memprobe.entitlements
+          if-no-files-found: error

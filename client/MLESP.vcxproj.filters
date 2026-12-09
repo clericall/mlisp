@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClInclude Include="..\shared\Protocol.h">
+      <Filter>Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="AdbShellMemory.h">
+      <Filter>Client</Filter>
+    </ClInclude>
+    <ClInclude Include="DaemonMemory.h">
+      <Filter>Client</Filter>
+    </ClInclude>
+    <ClInclude Include="Discovery.h">
+      <Filter>Client</Filter>
+    </ClInclude>
+    <ClInclude Include="IMemory.h">
+      <Filter>Client</Filter>
+    </ClInclude>
+    <ClInclude Include="Il2Cpp.h">
+      <Filter>Client</Filter>
+    </ClInclude>
+    <ClInclude Include="Proc.h">
+      <Filter>Client</Filter>
+    </ClInclude>
+    <ClInclude Include="WorldToScreen.h">
+      <Filter>Client</Filter>
+    </ClInclude>
+    <ClCompile Include="AdbShellMemory.cpp">
+      <Filter>Client</Filter>
+    </ClCompile>
+    <ClCompile Include="DaemonMemory.cpp">
+      <Filter>Client</Filter>
+    </ClCompile>
+    <ClCompile Include="Discovery.cpp">
+      <Filter>Client</Filter>
+    </ClCompile>
+    <ClCompile Include="Proc.cpp">
+      <Filter>Client</Filter>
+    </ClCompile>
+    <ClCompile Include="Main.cpp">
+      <Filter>Client</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Shared">
+      <UniqueIdentifier>{A1A1A1A1-1111-1111-1111-111111111111}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Client">
+      <UniqueIdentifier>{B2B2B2B2-2222-2222-2222-222222222222}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

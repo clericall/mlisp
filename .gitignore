@@ -1,0 +1,48 @@
+# Windows / Visual Studio build output
+.vs/
+x64/
+Debug/
+Release/
+client/x64/
+client/obj/
+launcher/x64/
+launcher/obj/
+dist/
+*.exe
+*.dll
+*.lib
+*.obj
+*.pdb
+*.ipdb
+*.iobj
+*.ilk
+*.exp
+
+# SDKs, toolchains, third-party checkouts
+daemon/android-ndk-*/
+platform-tools/
+Il2CppDumper-net6-win-v6.7.46/
+Mobile-Legends-ESP-Mod-Menu-main/
+
+# Local captures and dumps
+dump_input/
+dump.txt
+_*.txt
+*.jpg
+*.zip
+screen
+
+# Generated game art (large, rebuild with build_icons.py)
+game_assets/
+icons/
+icons_out/
+
+# Local secrets / configuration
+mlesp_auth.ini
+
+# iOS build output
+ios/memprobe/memprobe
+ios/daemon/mlespd
+
+# macOS
+.DS_Store

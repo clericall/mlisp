@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.mlesp.daemon</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/var/jb/usr/bin/mlespd</string>
+        <string>--tcp</string>
+        <string>28960</string>
+        <string>--sock</string>
+        <string>/var/jb/tmp/mlesp.sock</string>
+        <string>--verbose</string>
+    </array>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <true/>
+
+    <!-- Rootless paths. For a rootful jailbreak drop the /var/jb prefix. -->
+    <key>WorkingDirectory</key>
+    <string>/var/jb</string>
+
+    <key>StandardOutPath</key>
+    <string>/var/jb/var/log/mlespd.log</string>
+    <key>StandardErrorPath</key>
+    <string>/var/jb/var/log/mlespd.log</string>
+</dict>
+</plist>
