@@ -34,7 +34,7 @@ pid_t mlesp_find_pid(const char* name);
 kern_return_t mlesp_task_open(pid_t pid, mach_port_t* task_out);
 void          mlesp_task_close(mach_port_t task);
 
-// mach_vm_read, exact-length semantics (same as pread64 on /proc/<pid>/mem).
+// vm_read_overwrite, exact-length semantics (same as pread64 on /proc/<pid>/mem).
 // Returns 1 only when all `len` bytes were read; on partial success the
 // prefix is still copied.
 int mlesp_read(mach_port_t task, uint64_t addr, void* out, size_t len);

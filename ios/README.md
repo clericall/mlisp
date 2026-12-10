@@ -58,8 +58,8 @@ Platform mapping (`ios/daemon/mach_proc.c`):
 |---|---|
 | `/proc` + `cmdline` | `sysctl(KERN_PROC_ALL)` + `proc_pidpath` |
 | `open("/proc/<pid>/mem")` | `task_for_pid` |
-| `pread64` / `process_vm_readv` | `mach_vm_read` |
-| `/proc/<pid>/maps` | `mach_vm_region_recurse` |
+| `pread64` / `process_vm_readv` | `vm_read_overwrite` |
+| `/proc/<pid>/maps` | `vm_region_recurse_64` |
 | maps path match for `OP_MODULE` | `TASK_DYLD_INFO` image list + `LC_SEGMENT_64`, fallback `proc_regionfilename` |
 
 `OP_MODULE` returns the image span (`lowest segment .. highest end`), which is

@@ -4,8 +4,8 @@
 //
 //   /proc scan + cmdline        -> sysctl(KERN_PROC_ALL) + proc_pidpath
 //   open("/proc/<pid>/mem")     -> task_for_pid
-//   pread64                     -> mach_vm_read
-//   /proc/<pid>/maps            -> mach_vm_region_recurse
+//   pread64                     -> vm_read_overwrite
+//   /proc/<pid>/maps            -> vm_region_recurse_64
 //   /proc/<pid>/maps + offset   -> TASK_DYLD_INFO + Mach-O LC_SEGMENT_64,
 //                                  with a libproc proc_regionfilename fallback
 
@@ -17,8 +17,8 @@
 #include <errno.h>
 #include <mach-o/dyld_images.h>
 #include <mach-o/loader.h>
-#include <mach/mach_vm.h>
 #include <mach/task_info.h>
+#include <mach/vm_map.h>
 #include <mach/vm_prot.h>
 #include <mach/vm_region.h>
 #include <stddef.h>
@@ -229,8 +229,21 @@ pid_t mlesp_find_pid(const char* name) {
 // ---------------------------------------------------------------------------
 
 kern_return_t mlesp_task_open(pid_t pid, mach_port_t* task_out) {
+    // Resolve task_for_pid at runtime: the public iOS SDK treats it as a
+    // private/unauthorised symbol, but the kernel export exists on every
+    // jailbroken device and this keeps the source SDK-version agnostic.
+    typedef kern_return_t (*task_for_pid_fn)(mach_port_t, int, mach_port_t*);
+    static task_for_pid_fn fn;
+    static int tried;
+
+    if (!tried) {
+        tried = 1;
+        fn = (task_for_pid_fn)dlsym(RTLD_DEFAULT, "task_for_pid");
+    }
+    if (!fn) return KERN_FAILURE;
+
     mach_port_t t = MACH_PORT_NULL;
-    kern_return_t kr = task_for_pid(mach_task_self(), pid, &t);
+    kern_return_t kr = fn(mach_task_self(), pid, &t);
     if (kr == KERN_SUCCESS) *task_out = t;
     return kr;
 }
@@ -244,17 +257,12 @@ int mlesp_read(mach_port_t task, uint64_t addr, void* out, size_t len) {
     if (!len) return 1;
     if (!out) return 0;
 
-    vm_offset_t            data = 0;
-    mach_msg_type_number_t got  = 0;
-
-    kern_return_t kr = mach_vm_read(task, (mach_vm_address_t)addr,
-                                    (mach_vm_size_t)len, &data, &got);
-    if (kr != KERN_SUCCESS) return 0;
-
-    size_t n = got < len ? got : len;
-    if (n) memcpy(out, (const void*)(uintptr_t)data, n);
-    mach_vm_deallocate(mach_task_self(), (mach_vm_address_t)data, got);
-    return n == len;
+    // The iOS SDK hides mach_vm_read(); vm_read_overwrite is the public,
+    // 64-bit-safe equivalent on arm64 and copies straight into our buffer.
+    vm_size_t     got = 0;
+    kern_return_t kr  = vm_read_overwrite(task, (vm_address_t)addr, (vm_size_t)len,
+                                          (vm_address_t)(uintptr_t)out, &got);
+    return kr == KERN_SUCCESS && got == (vm_size_t)len;
 }
 
 // ---------------------------------------------------------------------------
@@ -262,18 +270,18 @@ int mlesp_read(mach_port_t task, uint64_t addr, void* out, size_t len) {
 // ---------------------------------------------------------------------------
 
 int mlesp_regions(mach_port_t task, mlesp_region_cb cb, void* ctx) {
-    mach_vm_address_t addr     = 0;
-    natural_t         depth    = 0;
-    int               n        = 0;
+    vm_address_t addr     = 0;
+    natural_t    depth    = 0;
+    int          n        = 0;
 
     for (int guard = 0; guard < 1000000; ++guard) {
         vm_region_submap_info_data_64_t info;
         mach_msg_type_number_t count = VM_REGION_SUBMAP_INFO_COUNT_64;
-        mach_vm_size_t         size  = 0;
+        vm_size_t              size  = 0;
 
-        kern_return_t kr = mach_vm_region_recurse(task, &addr, &size, &depth,
-                                                  (vm_region_recurse_info_t)&info,
-                                                  &count);
+        kern_return_t kr = vm_region_recurse_64(task, &addr, &size, &depth,
+                                                (vm_region_recurse_info_t)&info,
+                                                &count);
         if (kr != KERN_SUCCESS) {
             if (depth > 0) { depth--; continue; }  // back out of a submap
             break;
@@ -468,17 +476,17 @@ static int module_range_libproc(mach_port_t task, pid_t pid, const char* name,
     struct span_ctx c;
     memset(&c, 0, sizeof c);
 
-    mach_vm_address_t addr  = 0;
-    natural_t         depth = 0;
+    vm_address_t addr  = 0;
+    natural_t    depth = 0;
 
     for (int guard = 0; guard < 1000000; ++guard) {
         vm_region_submap_info_data_64_t info;
         mach_msg_type_number_t count = VM_REGION_SUBMAP_INFO_COUNT_64;
-        mach_vm_size_t         rsize = 0;
+        vm_size_t              rsize = 0;
 
-        kern_return_t kr = mach_vm_region_recurse(task, &addr, &rsize, &depth,
-                                                  (vm_region_recurse_info_t)&info,
-                                                  &count);
+        kern_return_t kr = vm_region_recurse_64(task, &addr, &rsize, &depth,
+                                                (vm_region_recurse_info_t)&info,
+                                                &count);
         if (kr != KERN_SUCCESS) {
             if (depth > 0) { depth--; continue; }
             break;

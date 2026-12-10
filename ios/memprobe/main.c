@@ -6,8 +6,8 @@
 //   1. can we enumerate processes?          sysctl(KERN_PROC_ALL)
 //   2. can we map pid -> name/path?         proc_pidpath, else KERN_PROCARGS2
 //   3. can we get the target's task port?   task_for_pid
-//   4. can we enumerate its VM regions?     mach_vm_region_recurse
-//   5. can we read its memory?              mach_vm_read
+//   4. can we enumerate its VM regions?     vm_region_recurse_64
+//   5. can we read its memory?              vm_read_overwrite
 //
 // Plus the two things the daemon actually needs:
 //   --find <ascii>    scan readable regions for a byte string (the offset-scan
@@ -26,8 +26,8 @@
 #define _DARWIN_C_SOURCE 1
 
 #include <mach/mach.h>
-#include <mach/mach_vm.h>
 #include <mach/task.h>
+#include <mach/vm_map.h>
 #include <mach/vm_region.h>
 #include <mach/vm_prot.h>
 
@@ -203,19 +203,20 @@ typedef void (*region_cb)(mach_port_t task, mach_vm_address_t addr, mach_vm_size
 // Walk every mapped region, descending into submaps. The (addr,size) progress
 // guard stops a submap unwind from looping forever.
 static int walk_regions(mach_port_t task, region_cb cb, void* ctx) {
-    mach_vm_address_t addr      = 0;
-    natural_t         depth     = 0;
-    mach_vm_address_t lastAddr  = (mach_vm_address_t)-1;
-    mach_vm_size_t    lastSize  = 0;
-    int               n         = 0;
+    vm_address_t addr      = 0;
+    natural_t    depth     = 0;
+    vm_address_t lastAddr  = (vm_address_t)-1;
+    vm_size_t    lastSize  = 0;
+    int          n         = 0;
 
     for (int guard = 0; guard < 1000000; ++guard) {
         vm_region_submap_info_data_64_t info;
         mach_msg_type_number_t count = VM_REGION_SUBMAP_INFO_COUNT_64;
-        mach_vm_size_t         size  = 0;
+        vm_size_t              size  = 0;
 
-        kern_return_t kr = mach_vm_region_recurse(task, &addr, &size, &depth,
-                                                  (vm_region_recurse_info_t)&info, &count);
+        kern_return_t kr = vm_region_recurse_64(task, &addr, &size, &depth,
+                                                (vm_region_recurse_info_t)&info,
+                                                &count);
         if (kr != KERN_SUCCESS) {
             if (depth > 0) { depth--; continue; }  // back out of a submap
             break;
@@ -267,21 +268,31 @@ static void region_cb_stats(mach_port_t task, mach_vm_address_t addr, mach_vm_si
     }
 }
 
+// task_for_pid is private on iOS; resolve it instead of declaring it so the
+// same source builds against any iPhoneOS SDK that hides the prototype.
+typedef kern_return_t (*task_for_pid_fn)(mach_port_t, int, mach_port_t*);
+
+static task_for_pid_fn load_task_for_pid(void) {
+    static task_for_pid_fn fn;
+    static int tried;
+    if (!tried) {
+        tried = 1;
+        fn = (task_for_pid_fn)dlsym(RTLD_DEFAULT, "task_for_pid");
+    }
+    return fn;
+}
+
 // ---------------------------------------------------------------------------
 // 5. read primitive
 // ---------------------------------------------------------------------------
 
 static int read_at(mach_port_t task, mach_vm_address_t addr, void* out, size_t len) {
-    vm_offset_t             data = 0;
-    mach_msg_type_number_t  got  = 0;
-
-    kern_return_t kr = mach_vm_read(task, addr, (mach_vm_size_t)len, &data, &got);
-    if (kr != KERN_SUCCESS) return 0;
-
-    size_t n = got < len ? got : len;
-    memcpy(out, (const void*)(uintptr_t)data, n);
-    mach_vm_deallocate(mach_task_self(), (mach_vm_address_t)data, got);
-    return n == len;
+    // The iOS SDK hides mach_vm_read(); vm_read_overwrite is the public,
+    // 64-bit-safe equivalent on arm64 and copies straight into our buffer.
+    vm_size_t     got = 0;
+    kern_return_t kr  = vm_read_overwrite(task, (vm_address_t)addr, (vm_size_t)len,
+                                          (vm_address_t)(uintptr_t)out, &got);
+    return kr == KERN_SUCCESS && got == (vm_size_t)len;
 }
 
 // ---------------------------------------------------------------------------
@@ -291,6 +302,8 @@ static int read_at(mach_port_t task, mach_vm_address_t addr, void* out, size_t l
 struct scan_ctx {
     const unsigned char* pat;
     size_t               patlen;
+    unsigned char*       buf;      // scratch for vm_read_overwrite
+    size_t               bufcap;
     uint64_t             scanned;
     uint64_t             cap;
     int                  hits;
@@ -303,6 +316,7 @@ static void scan_cb(mach_port_t task, mach_vm_address_t addr, mach_vm_size_t siz
     struct scan_ctx* c = (struct scan_ctx*)vctx;
     if (!(prot & VM_PROT_READ)) return;
     if (c->hits >= c->maxhits || c->scanned >= c->cap) return;
+    if (!c->buf) return;
 
     const mach_vm_size_t CHUNK = 1u << 20;
 
@@ -314,17 +328,19 @@ static void scan_cb(mach_port_t task, mach_vm_address_t addr, mach_vm_size_t siz
         // lost. Clamped to the region so the read cannot fault past its end.
         mach_vm_size_t rd = want;
         if (off + want + c->patlen - 1 <= size) rd = want + c->patlen - 1;
+        if (rd > c->bufcap) return;
 
-        vm_offset_t            data = 0;
-        mach_msg_type_number_t got  = 0;
-        kern_return_t kr = mach_vm_read(task, addr + off, rd, &data, &got);
+        vm_size_t     got = 0;
+        kern_return_t kr  = vm_read_overwrite(task, (vm_address_t)(addr + off),
+                                              (vm_size_t)rd,
+                                              (vm_address_t)(uintptr_t)c->buf, &got);
         if (kr != KERN_SUCCESS) {
             off += want;
             continue;
         }
 
-        const unsigned char* d = (const unsigned char*)(uintptr_t)data;
-        for (mach_msg_type_number_t p = 0; p < got; ++p) {
+        const unsigned char* d = c->buf;
+        for (vm_size_t p = 0; p < got; ++p) {
             if (p >= want) break;
             if (p + c->patlen > got) break;
             if (memcmp(d + p, c->pat, c->patlen) == 0) {
@@ -332,13 +348,9 @@ static void scan_cb(mach_port_t task, mach_vm_address_t addr, mach_vm_size_t siz
                        (unsigned long long)(addr + off + p),
                        (unsigned long long)addr,
                        (unsigned long long)(off + p));
-                if (++c->hits >= c->maxhits) {
-                    mach_vm_deallocate(mach_task_self(), (mach_vm_address_t)data, got);
-                    return;
-                }
+                if (++c->hits >= c->maxhits) return;
             }
         }
-        mach_vm_deallocate(mach_task_self(), (mach_vm_address_t)data, got);
 
         c->scanned += want;
         off += want;
@@ -465,7 +477,8 @@ int main(int argc, char** argv) {
         task = mach_task_self();
         kr   = KERN_SUCCESS;
     } else {
-        kr = task_for_pid(mach_task_self(), pid, &task);
+        task_for_pid_fn tfp = load_task_for_pid();
+        kr = tfp ? tfp(mach_task_self(), pid, &task) : KERN_FAILURE;
     }
     printf("[task_for_pid] pid=%d -> kr=%d (%s)\n", (int)pid, kr, kern_str(kr));
     if (kr != KERN_SUCCESS) {
@@ -518,7 +531,15 @@ int main(int argc, char** argv) {
         sc.patlen  = strlen(find);
         sc.cap     = max_scan;
         sc.maxhits = 64;
+
+        size_t buflen = (1u << 20) + sc.patlen + 16;
+        sc.buf    = (unsigned char*)malloc(buflen);
+        sc.bufcap = sc.buf ? buflen : 0;
+        if (!sc.buf)
+            fprintf(stderr, "[find] out of memory for scan buffer\n");
+
         walk_regions(task, scan_cb, &sc);
+        free(sc.buf);
         printf("[find] %d hit(s), scanned %llu MB\n",
                sc.hits, (unsigned long long)(sc.scanned >> 20));
         if (sc.hits) read_ok = 1;
