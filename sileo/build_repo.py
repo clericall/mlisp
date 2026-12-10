@@ -136,7 +136,7 @@ def build_deb(stage: Path, out: Path, control: str,
     members = [
         ("debian-binary", b"2.0\n"),
         ("control.tar.gz", _tar(control_entries, "root")),
-        ("data.tar.gz", _tar(data_entries, "wheel")),
+        ("data.tar.gz", _tar(data_entries, "root")),
     ]
     out.write_bytes(_ar(members))
 
@@ -418,6 +418,9 @@ def main() -> int:
 
     shutil.copyfile(ROOT / "sileo/assets/CydiaIcon.png", out / "CydiaIcon.png")
     write_site(out, args.version, args.base_url.rstrip("/"), sizes)
+    robots = ROOT / "sileo/site/robots.txt"
+    if robots.exists():
+        shutil.copyfile(robots, out / "robots.txt")
 
     print(f"==> repo   {out.resolve()}")
     print(f"==> source {args.base_url}/rootless/")

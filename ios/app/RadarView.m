@@ -199,7 +199,7 @@ static const CGFloat kWorldSpan = kWorldHalf * 2.0f;
 
     NSDictionary *scale = @{
         NSFontAttributeName: [Theme mono:8],
-        NSForegroundColorAttributeName: [[Theme faint]],
+        NSForegroundColorAttributeName: [Theme faint],
         NSKernAttributeName: @(0.6),
     };
     [@"GRID 14 M" drawAtPoint:CGPointMake(14, CGRectGetMaxY(map) + 3)
