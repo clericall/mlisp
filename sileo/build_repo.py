@@ -212,10 +212,21 @@ mkdir -p "$(dirname "$LOG")"
 touch "$LOG"
 chmod 644 "$LOG" 2>/dev/null || true
 
-if command -v launchctl >/dev/null 2>&1; then
-    launchctl bootout system "$PLIST" >/dev/null 2>&1 || true
-    if ! launchctl bootstrap system "$PLIST" >/dev/null 2>&1; then
-        launchctl load -w "$PLIST" >/dev/null 2>&1 || true
+LAUNCHCTL=""
+for L in /var/jb/usr/bin/launchctl /var/jb/bin/launchctl /usr/bin/launchctl /bin/launchctl; do
+    if [ -x "$L" ]; then
+        LAUNCHCTL="$L"
+        break
+    fi
+done
+if [ -z "$LAUNCHCTL" ] && command -v launchctl >/dev/null 2>&1; then
+    LAUNCHCTL="$(command -v launchctl)"
+fi
+
+if [ -n "$LAUNCHCTL" ]; then
+    "$LAUNCHCTL" bootout system "$PLIST" >/dev/null 2>&1 || true
+    if ! "$LAUNCHCTL" bootstrap system "$PLIST" >/dev/null 2>&1; then
+        "$LAUNCHCTL" load -w "$PLIST" >/dev/null 2>&1 || true
     fi
 fi
 
@@ -234,9 +245,19 @@ def prerm(flavor: str) -> str:
     plist = "/" + FLAVORS[flavor]["plist_path"]
     return f"""#!/bin/sh
 PLIST="{plist}"
-if command -v launchctl >/dev/null 2>&1; then
-    launchctl bootout system "$PLIST" >/dev/null 2>&1 || \\
-        launchctl unload -w "$PLIST" >/dev/null 2>&1 || true
+LAUNCHCTL=""
+for L in /var/jb/usr/bin/launchctl /var/jb/bin/launchctl /usr/bin/launchctl /bin/launchctl; do
+    if [ -x "$L" ]; then
+        LAUNCHCTL="$L"
+        break
+    fi
+done
+if [ -z "$LAUNCHCTL" ] && command -v launchctl >/dev/null 2>&1; then
+    LAUNCHCTL="$(command -v launchctl)"
+fi
+if [ -n "$LAUNCHCTL" ]; then
+    "$LAUNCHCTL" bootout system "$PLIST" >/dev/null 2>&1 || \\
+        "$LAUNCHCTL" unload -w "$PLIST" >/dev/null 2>&1 || true
 fi
 exit 0
 """

@@ -281,144 +281,146 @@ static NSArray<MLESPDot *> *parse_frame(const uint8_t *buf, uint32_t len) {
     }
 
     while ([self alive:gen]) {
-        [self emitState:MLESPLinkStateConnecting
-                 status:@"LINKING"
-                 detail:@"dialing 127.0.0.1:28960"];
+        @autoreleasepool {
+            [self emitState:MLESPLinkStateConnecting
+                     status:@"LINKING"
+                     detail:@"dialing 127.0.0.1:28960"];
 
-        int fd = connect_loopback(kDaemonPort);
-        if (fd < 0) {
-            [self emitState:MLESPLinkStateOffline
-                     status:@"OFFLINE"
-                     detail:@"mlespd unreachable — install com.mlesp.ios"];
-            [self sleepMs:1500 generation:gen];
-            continue;
-        }
-        if (![self setConnectedFD:fd generation:gen]) {
-            close(fd);
-            break;
-        }
+            int fd = connect_loopback(kDaemonPort);
+            if (fd < 0) {
+                [self emitState:MLESPLinkStateOffline
+                         status:@"OFFLINE"
+                         detail:@"mlespd unreachable — install com.mlesp.ios"];
+                [self sleepMs:1500 generation:gen];
+                continue;
+            }
+            if (![self setConnectedFD:fd generation:gen]) {
+                close(fd);
+                break;
+            }
 
-        MlrdResp resp;
-        memset(&resp, 0, sizeof resp);
-        if (!mlrd_call(fd, OP_PING, 0, 0, NULL, 0, &resp, NULL, 0) ||
-            resp.status != ST_OK) {
-            [self closeFD:fd];
-            [self emitState:MLESPLinkStateOffline
-                     status:@"OFFLINE"
-                     detail:@"daemon handshake failed"];
-            [self sleepMs:1200 generation:gen];
-            continue;
-        }
+            MlrdResp resp;
+            memset(&resp, 0, sizeof resp);
+            if (!mlrd_call(fd, OP_PING, 0, 0, NULL, 0, &resp, NULL, 0) ||
+                resp.status != ST_OK) {
+                [self closeFD:fd];
+                [self emitState:MLESPLinkStateOffline
+                         status:@"OFFLINE"
+                         detail:@"daemon handshake failed"];
+                [self sleepMs:1200 generation:gen];
+                continue;
+            }
 
-        [self emitState:MLESPLinkStateLinked
-                 status:@"LINKED"
-                 detail:[NSString stringWithFormat:@"daemon v%llu on loopback",
-                          (unsigned long long)resp.a]];
+            [self emitState:MLESPLinkStateLinked
+                     status:@"LINKED"
+                     detail:[NSString stringWithFormat:@"daemon v%llu on loopback",
+                              (unsigned long long)resp.a]];
 
-        const char *target = [kTargetName UTF8String];
-        uint32_t targetLen = (uint32_t)strlen(target);
-        uint64_t pid = 0;
-        BOOL attached = NO;
-        BOOL announcedDiscovering = NO;
-        BOOL announcedStreaming = NO;
-        MLESPLinkState announced = MLESPLinkStateLinked;
+            const char *target = [kTargetName UTF8String];
+            uint32_t targetLen = (uint32_t)strlen(target);
+            uint64_t pid = 0;
+            BOOL attached = NO;
+            BOOL announcedDiscovering = NO;
+            BOOL announcedStreaming = NO;
+            MLESPLinkState announced = MLESPLinkStateLinked;
 
-        while ([self alive:gen]) {
-            if (!attached) {
+            while ([self alive:gen]) {
+                if (!attached) {
+                    memset(&resp, 0, sizeof resp);
+                    if (!mlrd_call(fd, OP_ATTACH, 0, 0, target, targetLen, &resp, NULL, 0))
+                        break;
+
+                    if (resp.status == ST_OK) {
+                        attached = YES;
+                        pid = resp.a;
+                        announcedDiscovering = NO;
+                        [self emitState:MLESPLinkStateAttached
+                                 status:@"ATTACHED"
+                                 detail:[NSString stringWithFormat:
+                                         @"%@ attached · pid %llu", kTargetName,
+                                         (unsigned long long)pid]];
+                        announced = MLESPLinkStateAttached;
+                    } else if (resp.status == ST_NOPROC) {
+                        if (announced != MLESPLinkStateLinked) {
+                            [self emitState:MLESPLinkStateLinked
+                                     status:@"LINKED"
+                                     detail:@"no task port — game closed or attach refused"];
+                            announced = MLESPLinkStateLinked;
+                        }
+                        [self sleepMs:2000 generation:gen];
+                        continue;
+                    } else {
+                        if (announced != MLESPLinkStateLinked) {
+                            [self emitState:MLESPLinkStateLinked
+                                     status:@"LINKED"
+                                     detail:[NSString stringWithFormat:
+                                             @"attach rejected (status %u)", resp.status]];
+                            announced = MLESPLinkStateLinked;
+                        }
+                        [self sleepMs:2500 generation:gen];
+                        continue;
+                    }
+                }
+
                 memset(&resp, 0, sizeof resp);
-                if (!mlrd_call(fd, OP_ATTACH, 0, 0, target, targetLen, &resp, NULL, 0))
+                if (!mlrd_call(fd, OP_ESP_FRAME, 0, 0, NULL, 0, &resp, frame, 65536))
                     break;
 
-                if (resp.status == ST_OK) {
-                    attached = YES;
-                    pid = resp.a;
+                if (resp.status == ST_NOTATTACHED) {
+                    attached = NO;
+                    pid = 0;
+                    announced = MLESPLinkStateLinked;
+                    continue;
+                }
+                if (resp.status != ST_OK) {
+                    attached = NO;
+                    announced = MLESPLinkStateLinked;
+                    [self sleepMs:500 generation:gen];
+                    continue;
+                }
+
+                BOOL discovering = resp.b != 0;
+                NSArray<MLESPDot *> *dots = parse_frame(frame, resp.payload_len);
+                [self emitFrame:dots discovering:discovering pid:pid];
+
+                if (dots.count > 0) {
+                    if (!announcedStreaming) {
+                        [self emitState:MLESPLinkStateStreaming
+                                 status:@"LIVE"
+                                 detail:[NSString stringWithFormat:@"%lu contact%@",
+                                         (unsigned long)dots.count,
+                                         dots.count == 1 ? @"" : @"s"]];
+                        announcedStreaming = YES;
+                    }
                     announcedDiscovering = NO;
-                    [self emitState:MLESPLinkStateAttached
-                             status:@"ATTACHED"
-                             detail:[NSString stringWithFormat:
-                                     @"%@ attached · pid %llu", kTargetName,
-                                     (unsigned long long)pid]];
-                    announced = MLESPLinkStateAttached;
-                } else if (resp.status == ST_NOPROC) {
-                    if (announced != MLESPLinkStateLinked) {
-                        [self emitState:MLESPLinkStateLinked
-                                 status:@"LINKED"
-                                 detail:@"no task port — game closed or attach refused"];
-                        announced = MLESPLinkStateLinked;
-                    }
-                    [self sleepMs:2000 generation:gen];
-                    continue;
-                } else {
-                    if (announced != MLESPLinkStateLinked) {
-                        [self emitState:MLESPLinkStateLinked
-                                 status:@"LINKED"
-                                 detail:[NSString stringWithFormat:
-                                         @"attach rejected (status %u)", resp.status]];
-                        announced = MLESPLinkStateLinked;
-                    }
-                    [self sleepMs:2500 generation:gen];
-                    continue;
-                }
-            }
-
-            memset(&resp, 0, sizeof resp);
-            if (!mlrd_call(fd, OP_ESP_FRAME, 0, 0, NULL, 0, &resp, frame, 65536))
-                break;
-
-            if (resp.status == ST_NOTATTACHED) {
-                attached = NO;
-                pid = 0;
-                announced = MLESPLinkStateLinked;
-                continue;
-            }
-            if (resp.status != ST_OK) {
-                attached = NO;
-                announced = MLESPLinkStateLinked;
-                [self sleepMs:500 generation:gen];
-                continue;
-            }
-
-            BOOL discovering = resp.b != 0;
-            NSArray<MLESPDot *> *dots = parse_frame(frame, resp.payload_len);
-            [self emitFrame:dots discovering:discovering pid:pid];
-
-            if (dots.count > 0) {
-                if (!announcedStreaming) {
-                    [self emitState:MLESPLinkStateStreaming
-                             status:@"LIVE"
-                             detail:[NSString stringWithFormat:@"%lu contact%@",
-                                     (unsigned long)dots.count,
-                                     dots.count == 1 ? @"" : @"s"]];
-                    announcedStreaming = YES;
-                }
-                announcedDiscovering = NO;
-            } else if (discovering) {
-                announcedStreaming = NO;
-                if (!announcedDiscovering) {
-                    [self emitState:MLESPLinkStateAttached
-                             status:@"SCANNING"
-                             detail:@"daemon is discovering iOS offsets"];
-                    announcedDiscovering = YES;
-                }
-            } else {
-                if (announcedStreaming) {
-                    [self emitState:MLESPLinkStateAttached
-                             status:@"ATTACHED"
-                             detail:@"frame is empty"];
+                } else if (discovering) {
                     announcedStreaming = NO;
+                    if (!announcedDiscovering) {
+                        [self emitState:MLESPLinkStateAttached
+                                 status:@"SCANNING"
+                                 detail:@"daemon is discovering iOS offsets"];
+                        announcedDiscovering = YES;
+                    }
+                } else {
+                    if (announcedStreaming) {
+                        [self emitState:MLESPLinkStateAttached
+                                 status:@"ATTACHED"
+                                 detail:@"frame is empty"];
+                        announcedStreaming = NO;
+                    }
                 }
+
+                [self sleepMs:100 generation:gen];
             }
 
-            [self sleepMs:100 generation:gen];
-        }
+            [self closeFD:fd];
 
-        [self closeFD:fd];
-
-        if ([self alive:gen]) {
-            [self emitState:MLESPLinkStateOffline
-                     status:@"OFFLINE"
-                     detail:@"link lost — retrying"];
-            [self sleepMs:1500 generation:gen];
+            if ([self alive:gen]) {
+                [self emitState:MLESPLinkStateOffline
+                         status:@"OFFLINE"
+                         detail:@"link lost — retrying"];
+                [self sleepMs:1500 generation:gen];
+            }
         }
     }
 
