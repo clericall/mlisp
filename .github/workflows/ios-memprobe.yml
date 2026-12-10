@@ -32,7 +32,7 @@ jobs:
         run: |
           brew install ldid
           cd ios/memprobe
-          ldid -S memprobe.entitlements memprobe
+          ldid -Smemprobe.entitlements memprobe
           ldid -e memprobe
 
       - name: Upload artifact
