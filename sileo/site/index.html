@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MLESP — iOS field radar</title>
+<meta name="description" content="Sileo repository for MLESP: a jailbroken-iPhone radar app and the mlespd memory daemon.">
+<link rel="icon" href="CydiaIcon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #070a08;
+    --panel: #0e1310;
+    --panel-2: #131b16;
+    --line: #26322b;
+    --text: #e9efe6;
+    --dim: #96a298;
+    --faint: #7c897e;
+    --signal: #c9f75a;
+    --signal-dim: #7e9c3c;
+    --ally: #63b8ff;
+    --threat: #ff5d5d;
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px;
+    --s5: 20px; --s6: 24px; --s8: 32px; --s12: 48px; --s16: 64px;
+    --gutter: clamp(20px, 4vw, 56px);
+    --display: "Space Grotesk", "Helvetica Neue", sans-serif;
+    --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--ink);
+    color: var(--text);
+    font-family: var(--display);
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: var(--signal); color: var(--ink); }
+
+  a { color: var(--text); text-decoration-color: var(--signal-dim); text-underline-offset: 4px; }
+  a:hover { color: var(--signal); }
+  :focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
+
+  .page { min-height: 100vh; }
+
+  .top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--s4);
+    padding: var(--s5) var(--gutter);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.22em;
+    color: var(--text);
+    text-decoration: none;
+  }
+  .brand b { color: var(--signal); font-weight: 500; }
+  .stamp {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    color: var(--faint);
+    text-align: right;
+  }
+
+  main { padding: 0 var(--gutter); }
+
+  .hero, .rail, .facts { min-width: 0; }
+  .hero > *, .rail > *, .facts > *, .body, .scope, dl > div > * { min-width: 0; }
+
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.65fr);
+    gap: var(--s12);
+    align-items: center;
+    padding: clamp(56px, 9vw, 112px) 0 clamp(48px, 7vw, 88px);
+    border-bottom: 1px solid var(--line);
+  }
+  .eyebrow {
+    margin: 0 0 var(--s5);
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.24em;
+    color: var(--signal);
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(42px, 7.4vw, 92px);
+    line-height: 0.94;
+    letter-spacing: -0.035em;
+    font-weight: 700;
+    max-width: 13ch;
+  }
+  h1 em { font-style: normal; color: var(--signal); }
+  .lede {
+    max-width: 58ch;
+    margin: var(--s8) 0 0;
+    font-size: clamp(16px, 1.5vw, 19px);
+    color: var(--dim);
+  }
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s4);
+    margin-top: var(--s8);
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    color: var(--faint);
+  }
+  .meta-row span { border-top: 1px solid var(--line); padding-top: var(--s2); }
+
+  .scope { display: flex; flex-direction: column; align-items: center; gap: var(--s5); }
+  .radar {
+    width: min(100%, 340px);
+    aspect-ratio: 1;
+    border: 1px solid var(--line);
+    background:
+      repeating-radial-gradient(circle at 50% 50%, transparent 0 23%, rgba(38,50,43,0.55) 23% 23.4%, transparent 23.4% 46%),
+      conic-gradient(from -62deg at 50% 50%, rgba(201,247,90,0.20) 0 26deg, transparent 26deg 100%),
+      radial-gradient(circle at 50% 50%, #142016 0%, var(--ink) 72%);
+    position: relative;
+  }
+  .radar::before, .radar::after {
+    content: "";
+    position: absolute;
+    background: var(--line);
+  }
+  .radar::before { left: 50%; top: 8%; bottom: 8%; width: 1px; }
+  .radar::after { top: 50%; left: 8%; right: 8%; height: 1px; }
+  .radar .blip {
+    position: absolute;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--ally);
+    border: 1px solid var(--ink);
+  }
+  .radar .blip.b1 { left: 34%; top: 38%; }
+  .radar .blip.b2 { left: 63%; top: 57%; background: var(--threat); }
+  .radar .blip.b3 { left: 55%; top: 29%; background: var(--signal); width: 9px; height: 9px; }
+  .radar .origin {
+    position: absolute; left: 50%; top: 50%;
+    width: 15px; height: 15px; margin: -7px 0 0 -7px;
+    border: 1px solid var(--signal);
+  }
+  .radar .n {
+    position: absolute; left: 50%; top: 6px; transform: translateX(-50%);
+    font-family: var(--mono); font-size: 9px; color: var(--faint);
+  }
+  .scope .readout {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    color: var(--faint);
+    border-top: 1px solid var(--line);
+    padding-top: var(--s2);
+  }
+
+  .rail {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: var(--s6);
+    padding: clamp(40px, 6vw, 72px) 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .num {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    color: var(--signal);
+    padding-top: 6px;
+  }
+  .body h2 {
+    margin: 0 0 var(--s4);
+    font-size: clamp(26px, 3.2vw, 38px);
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+  }
+  .body p { max-width: 68ch; margin: 0 0 var(--s5); color: var(--dim); }
+  .body p strong { color: var(--text); font-weight: 500; }
+
+  .sources { border-top: 1px solid var(--line); }
+  .source {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s4);
+    padding: var(--s4) 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .source .label {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.16em;
+    color: var(--faint);
+    display: block;
+    margin-bottom: 5px;
+  }
+  .source code {
+    font-family: var(--mono);
+    font-size: clamp(11px, 1.3vw, 14px);
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .copy {
+    flex: none;
+    appearance: none;
+    background: transparent;
+    color: var(--signal);
+    border: 1px solid var(--signal-dim);
+    border-radius: 2px;
+    padding: 9px 14px;
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.16em;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+  }
+  .copy:hover { background: var(--signal); color: var(--ink); }
+  .copy:active { background: var(--signal-dim); }
+  .copy.done { background: var(--signal); color: var(--ink); }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.92em;
+    color: var(--text);
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    padding: 1px 5px;
+  }
+  .source code { background: none; border: 0; padding: 0; }
+
+  .files { width: 100%; border-collapse: collapse; margin: var(--s2) 0 var(--s5); }
+  .files th, .files td {
+    text-align: left;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 14px;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  .files th:first-child, .files td:first-child { padding-right: var(--s4); }
+  .files th {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.16em;
+    color: var(--faint);
+    font-weight: 400;
+  }
+  .files td:first-child { font-family: var(--mono); font-size: 12px; color: var(--text); }
+  .files td:last-child { color: var(--dim); }
+
+  .callout {
+    border-left: 2px solid var(--signal);
+    padding: var(--s2) 0 var(--s2) var(--s4);
+    margin-top: var(--s6);
+    color: var(--dim);
+    font-size: 14px;
+    max-width: 64ch;
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: var(--s6);
+    padding: clamp(40px, 6vw, 72px) 0;
+  }
+  dl { margin: 0; border-top: 1px solid var(--line); }
+  dl > div {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: var(--s4);
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  dt {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    color: var(--faint);
+    padding-top: 4px;
+  }
+  dd { margin: 0; font-family: var(--mono); font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }
+
+  footer {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s4);
+    flex-wrap: wrap;
+    padding: var(--s6) var(--gutter);
+    border-top: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    color: var(--faint);
+  }
+
+  .reveal { animation: rise 620ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .reveal.d1 { animation-delay: 80ms; }
+  .reveal.d2 { animation-delay: 160ms; }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .reveal { animation: none; }
+    * { transition: none !important; }
+  }
+
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; }
+    .scope { align-items: flex-start; }
+    .radar { width: min(100%, 300px); }
+  }
+  @media (max-width: 640px) {
+    .rail, .facts { grid-template-columns: 1fr; gap: var(--s3); }
+    .num { padding-top: 0; }
+    dl > div { grid-template-columns: 1fr; gap: 2px; }
+    .source { align-items: flex-start; flex-direction: column; }
+    .copy { align-self: stretch; text-align: center; min-height: 44px; }
+    .stamp { display: none; }
+    .files thead { display: none; }
+    .files, .files tbody, .files tr, .files td { display: block; width: 100%; }
+    .files tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .files td { border: 0; padding: 0; }
+    .files td:first-child { padding-right: 0; margin-bottom: 3px; font-size: 11.5px; }
+    .files td:last-child { font-size: 13px; }
+  }
+</style>
+</head>
+<body id="top">
+<div class="page">
+  <header class="top">
+    <a class="brand" href="#top">MLESP <b>/</b> IOS</a>
+    <span class="stamp">BUILD {{VERSION}} · UNSIGNED FEED · ARM64</span>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="reveal">
+        <p class="eyebrow">JAILBREAK ONLY · FIELD RADAR</p>
+        <h1>One install.<br>Daemon and<br>radar <em>on the phone.</em></h1>
+        <p class="lede">
+          <strong>mlespd</strong> opens the MLBB task port on the iPhone and speaks
+          the same 28-byte protocol as the Android build. The app attaches on
+          launch and plots world positions on a 112 × 112 grid. No PC relay,
+          no adb forward.
+        </p>
+        <div class="meta-row">
+          <span>iOS 14+</span>
+          <span>IPHONEOS-ARM64</span>
+          <span>LOOPBACK 28960</span>
+          <span>{{ROOTLESS_SIZE}} DEB</span>
+        </div>
+      </div>
+
+      <div class="scope reveal d1" aria-hidden="true">
+        <div class="radar">
+          <span class="n">N</span>
+          <span class="blip b1"></span>
+          <span class="blip b2"></span>
+          <span class="blip b3"></span>
+          <span class="origin"></span>
+        </div>
+        <div class="readout">
+          <span>GRID 112 × 112</span>
+          <span>STATE 1</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="rail reveal d2">
+      <div class="num">01 / SOURCE</div>
+      <div class="body">
+        <h2>Add the feed that matches your jailbreak.</h2>
+        <p>
+          Sileo → <strong>Sources</strong> → <strong>+</strong>. Use the rootless
+          URL on Dopamine, Palera1n rootless, and any jailbreak with
+          <code>/var/jb</code>. Use rootful on checkra1n or unc0ver installs.
+        </p>
+        <div class="sources">
+          <div class="source">
+            <div>
+              <span class="label">ROOTLESS · /VAR/JB</span>
+              <code>{{ROOTLESS_URL}}</code>
+            </div>
+            <button class="copy" type="button" data-copy="{{ROOTLESS_URL}}">COPY URL</button>
+          </div>
+          <div class="source">
+            <div>
+              <span class="label">ROOTFUL · /</span>
+              <code>{{ROOTFUL_URL}}</code>
+            </div>
+            <button class="copy" type="button" data-copy="{{ROOTFUL_URL}}">COPY URL</button>
+          </div>
+        </div>
+        <p style="margin-top: var(--s5); font-size: 14px;">
+          Check with <code>dpkg --print-architecture</code>:
+          <code>iphoneos-arm64</code> is rootless, <code>iphoneos-arm</code>
+          is rootful.
+        </p>
+      </div>
+    </section>
+
+    <section class="rail">
+      <div class="num">02 / INSTALL</div>
+      <div class="body">
+        <h2>Install MLESP once. The daemon starts itself.</h2>
+        <p>
+          One package places the app, the daemon, the probe, and a launchd
+          definition. The post-install script bootstraps
+          <code>com.mlesp.daemon</code> and refreshes the icon cache — there is
+          no SSH step.
+        </p>
+        <table class="files">
+          <thead>
+            <tr><th>PATH</th><th>WHAT</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>/var/jb/Applications/MLESP.app</td><td>Radar UI, attach + frame client</td></tr>
+            <tr><td>/var/jb/usr/bin/mlespd</td><td>Root daemon on 127.0.0.1:28960</td></tr>
+            <tr><td>/var/jb/usr/bin/memprobe</td><td>Task-port and offset probe for support</td></tr>
+            <tr><td>/var/jb/Library/LaunchDaemons/com.mlesp.daemon.plist</td><td>RunAtLoad + KeepAlive</td></tr>
+          </tbody>
+        </table>
+        <p style="font-size: 14px;">
+          Rootful installs drop the <code>/var/jb</code> prefix. Both feeds ship
+          the same arm64 binaries.
+        </p>
+      </div>
+    </section>
+
+    <section class="rail">
+      <div class="num">03 / RUN</div>
+      <div class="body">
+        <h2>Open the app. The status line tells the truth.</h2>
+        <p>
+          The app dials loopback, sends <code>OP_ATTACH</code> for
+          <code>MobileLegends</code>, then polls <code>OP_ESP_FRAME</code> at
+          10 Hz. Status moves <strong>LINKING → ATTACHED → LIVE</strong>.
+        </p>
+        <p>
+          While the daemon's offset scan runs it answers
+          <code>state=1</code>; the radar reads <strong>DISCOVERING</strong> and
+          draws no dots. That is expected, not a broken link.
+        </p>
+        <div class="callout">
+          If the status stays LINKED, MLBB is not running or the jailbreak
+          refused <code>task_for_pid</code>. Read
+          <code>/var/jb/var/log/mlespd.log</code> — it prints the kernel return
+          code and the entitlement check.
+        </div>
+      </div>
+    </section>
+
+    <section class="facts">
+      <div class="num">04 / FACTS</div>
+      <div>
+        <dl>
+          <div><dt>IDENTIFIER</dt><dd>com.mlesp.ios</dd></div>
+          <div><dt>VERSION</dt><dd>{{VERSION}}</dd></div>
+          <div><dt>ROOTLESS DEB</dt><dd><a href="rootless/{{ROOTLESS_DEB}}">{{ROOTLESS_DEB}}</a> · {{ROOTLESS_SIZE}}</dd></div>
+          <div><dt>ROOTFUL DEB</dt><dd><a href="rootful/{{ROOTFUL_DEB}}">{{ROOTFUL_DEB}}</a> · {{ROOTFUL_SIZE}}</dd></div>
+          <div><dt>DAEMON PATH</dt><dd>/var/jb/usr/bin/mlespd · /usr/bin/mlespd</dd></div>
+          <div><dt>TRANSPORT</dt><dd>127.0.0.1:28960 · unix /tmp/mlesp.sock</dd></div>
+          <div><dt>PROTOCOL</dt><dd>MLRD v1 · 28-byte request/response</dd></div>
+        </dl>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>MLESP · iOS PORT · BUILD {{VERSION}}</span>
+    <span>UNSIGNED SILEO FEED · REVIEW THE SOURCE BEFORE INSTALLING</span>
+  </footer>
+</div>
+
+<script>
+  for (const button of document.querySelectorAll("[data-copy]")) {
+    button.addEventListener("click", async () => {
+      const value = button.getAttribute("data-copy");
+      try {
+        await navigator.clipboard.writeText(value);
+        button.textContent = "COPIED";
+        button.classList.add("done");
+        setTimeout(() => {
+          button.textContent = "COPY URL";
+          button.classList.remove("done");
+        }, 1600);
+      } catch {
+        button.textContent = "SELECT ABOVE";
+        setTimeout(() => { button.textContent = "COPY URL"; }, 1600);
+      }
+    });
+  }
+</script>
+</body>
+</html>

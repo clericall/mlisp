@@ -43,6 +43,12 @@ mlesp_auth.ini
 # iOS build output
 ios/memprobe/memprobe
 ios/daemon/mlespd
+ios/app/MLESP.app/
+sileo-dist/
+
+# Python bytecode
+__pycache__/
+*.pyc
 
 # macOS
 .DS_Store

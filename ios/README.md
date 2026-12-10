@@ -1,14 +1,40 @@
 # iOS port
 
-Two binaries so far:
+Three binaries and one app:
 
 | path | what it is | state |
 |---|---|---|
 | `ios/memprobe` | feasibility probe: task ports, VM regions, reads, byte scan | source + build ready, needs a device run |
 | `ios/daemon` | `mlespd`, the protocol server on Mach primitives | skeleton + all non-ESP ops implemented |
+| `ios/app` | `MLESP.app`, UIKit radar client for loopback | builds in CI, packaged for Sileo |
 | `shared/Protocol.h` | unchanged Android/iOS wire protocol | shared with `daemon/mlrd.c` |
+| `sileo/` | Sileo feed builder, payload plists, landing page | rootless + rootful |
 
 The Android daemon (`daemon/mlrd.c`) is untouched. Everything iOS lives here.
+
+## One-click install (Sileo)
+
+The release workflow builds the daemon, probe and app, packages them into one
+`com.mlesp.ios` deb per jailbreak type, and publishes flat feeds to GitHub
+Pages:
+
+- rootless (`/var/jb`): `https://clericall.github.io/mlisp/rootless/`
+- rootful (`/`): `https://clericall.github.io/mlisp/rootful/`
+
+Add the matching URL in Sileo → Sources → **+**, install **MLESP**, then open
+the app. The package's post-install script starts `com.mlesp.daemon` under
+launchd; no SSH copy or `launchctl` command is needed. Details and the feed
+verification steps are in [`../sileo/README.md`](../sileo/README.md).
+
+`MLESP.app` auto-connects to `127.0.0.1:28960`, sends `OP_ATTACH` for
+`MobileLegends`, and polls `OP_ESP_FRAME` at 10 Hz. It draws the same
+`MlrdEspEntry` world positions on a 112 × 112 grid as the PC radar, with the
+red-team 180° flip. The UI reports `LINKING → LINKED → ATTACHED → SCANNING →
+LIVE`; the radar says `DISCOVERING` while the daemon returns `state=1`.
+
+The app is a client, not a second daemon. It cannot draw over MLBB: an iOS app
+cannot overlay another app outside a jailbreak-injected/tweak context. The
+radar is in-app by design.
 
 ## Why a probe first
 
@@ -149,8 +175,10 @@ Expect `status=0` and `a=1` (protocol version).
 
 ## CI
 
-- `.github/workflows/ios-memprobe.yml`
-- `.github/workflows/ios-daemon.yml`
+- `.github/workflows/ios-memprobe.yml` — probe only
+- `.github/workflows/ios-daemon.yml` — daemon only
+- `.github/workflows/ios-release.yml` — daemon + probe + app, Sileo feeds, Pages
 
-Both run on `macos-14`, build with the iPhoneOS SDK, sign with `ldid`, and
-upload artifacts. They are the build path when no Mac is available.
+All run on `macos-15`, build with the iPhoneOS SDK, sign with `ldid`, and
+upload artifacts. `ios-release` is the one-click path: it packages both feeds
+and deploys them to GitHub Pages when Pages is set to **GitHub Actions**.

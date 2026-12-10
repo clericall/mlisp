@@ -1,0 +1,139 @@
+name: ios-release
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "ios/**"
+      - "shared/Protocol.h"
+      - "sileo/**"
+      - ".github/workflows/ios-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-pages
+  cancel-in-progress: true
+
+env:
+  MLESP_VERSION: 0.2.0
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Install ldid
+        run: brew install ldid
+
+      - name: Build daemon
+        run: |
+          chmod +x ios/daemon/build.sh
+          cd ios/daemon
+          ./build.sh
+          ldid -Sdaemon.entitlements mlespd
+          ldid -e mlespd
+
+      - name: Build probe
+        run: |
+          chmod +x ios/memprobe/build.sh
+          cd ios/memprobe
+          ./build.sh
+          ldid -Smemprobe.entitlements memprobe
+
+      - name: Build app
+        run: |
+          chmod +x ios/app/build.sh
+          cd ios/app
+          VERSION="$MLESP_VERSION" ./build.sh --sign
+
+      - name: Check arm64 slices
+        run: |
+          file ios/daemon/mlespd ios/memprobe/memprobe ios/app/MLESP.app/MLESP
+          for f in ios/daemon/mlespd ios/memprobe/memprobe ios/app/MLESP.app/MLESP; do
+            file "$f" | grep -q "Mach-O 64-bit executable arm64"
+          done
+
+      - name: Stage bundle
+        run: |
+          mkdir -p dist/ios-bundle
+          cp ios/daemon/mlespd dist/ios-bundle/mlespd
+          cp ios/memprobe/memprobe dist/ios-bundle/memprobe
+          rm -rf dist/ios-bundle/MLESP.app
+          cp -R ios/app/MLESP.app dist/ios-bundle/MLESP.app
+
+      - name: Upload bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-bundle
+          path: dist/ios-bundle
+          if-no-files-found: error
+
+  package:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-bundle
+          path: dist/ios-bundle
+
+      - name: Package feeds
+        env:
+          VERSION: ${{ env.MLESP_VERSION }}
+        run: |
+          python3 sileo/build_repo.py \
+            --daemon dist/ios-bundle/mlespd \
+            --probe dist/ios-bundle/memprobe \
+            --app dist/ios-bundle/MLESP.app \
+            --out dist/sileo \
+            --version "$VERSION"
+          python3 sileo/verify_repo.py --dir dist/sileo --version "$VERSION"
+
+      - name: Verify with dpkg
+        run: |
+          dpkg-deb --info dist/sileo/rootless/*.deb
+          dpkg-deb --contents dist/sileo/rootless/*.deb
+          dpkg-deb --info dist/sileo/rootful/*.deb
+          dpkg-deb --contents dist/sileo/rootful/*.deb
+
+      - name: List feed
+        run: find dist/sileo -maxdepth 2 -type f -printf '%P  %s bytes\n' | sort
+
+      - name: Upload feed
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlesp-sileo
+          path: dist/sileo
+          if-no-files-found: error
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/sileo
+
+  deploy:
+    needs: package
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
