@@ -133,11 +133,11 @@ static const CGFloat kWorldSpan = kWorldHalf * 2.0f;
     [@"N" drawAtPoint:CGPointMake(w * 0.5f - 2.5f, 1)
        withAttributes:@{
            NSFontAttributeName: [Theme monoMedium:8],
-           NSForegroundColorAttributeName: [Theme.faint colorWithAlphaComponent:0.9f],
+           NSForegroundColorAttributeName: [[Theme faint] colorWithAlphaComponent:0.9f],
        }];
 
     CGContextRef ctx = UIGraphicsGetCurrentContext();
-    CGContextSetStrokeColorWithColor(ctx, [Theme.dim colorWithAlphaComponent:0.7f].CGColor);
+    CGContextSetStrokeColorWithColor(ctx, [[Theme dim] colorWithAlphaComponent:0.7f].CGColor);
     CGContextSetLineWidth(ctx, 1.0f);
     CGContextMoveToPoint(ctx, w * 0.5f, 24);
     CGContextAddLineToPoint(ctx, w * 0.5f, 28);
@@ -150,7 +150,7 @@ static const CGFloat kWorldSpan = kWorldHalf * 2.0f;
     CGContextClipToRect(ctx, map);
 
     CGContextSetLineWidth(ctx, 1.0f / UIScreen.mainScreen.scale);
-    CGContextSetStrokeColorWithColor(ctx, [Theme.line colorWithAlphaComponent:0.85f].CGColor);
+    CGContextSetStrokeColorWithColor(ctx, [[Theme line] colorWithAlphaComponent:0.85f].CGColor);
 
     for (int i = 1; i < 8; ++i) {
         CGFloat x = map.origin.x + step * i;
@@ -163,7 +163,7 @@ static const CGFloat kWorldSpan = kWorldHalf * 2.0f;
     CGContextStrokePath(ctx);
 
     // centre axes, a touch brighter than the rest
-    CGContextSetStrokeColorWithColor(ctx, [Theme.line colorWithAlphaComponent:1.0f].CGColor);
+    CGContextSetStrokeColorWithColor(ctx, [[Theme line] colorWithAlphaComponent:1.0f].CGColor);
     CGContextMoveToPoint(ctx, CGRectGetMidX(map), map.origin.y);
     CGContextAddLineToPoint(ctx, CGRectGetMidX(map), CGRectGetMaxY(map));
     CGContextMoveToPoint(ctx, map.origin.x, CGRectGetMidY(map));
@@ -171,7 +171,7 @@ static const CGFloat kWorldSpan = kWorldHalf * 2.0f;
     CGContextStrokePath(ctx);
 
     // two dashed range rings
-    CGContextSetStrokeColorWithColor(ctx, [Theme.dim colorWithAlphaComponent:0.22f].CGColor);
+    CGContextSetStrokeColorWithColor(ctx, [[Theme dim] colorWithAlphaComponent:0.22f].CGColor);
     CGFloat dash[] = { 2, 4 };
     CGContextSetLineDash(ctx, 0, dash, 2);
     for (int i = 1; i <= 2; ++i) {
@@ -184,7 +184,7 @@ static const CGFloat kWorldSpan = kWorldHalf * 2.0f;
 
     // crosshair
     CGFloat cx = CGRectGetMidX(map), cy = CGRectGetMidY(map);
-    CGContextSetStrokeColorWithColor(ctx, [Theme.signal colorWithAlphaComponent:0.32f].CGColor);
+    CGContextSetStrokeColorWithColor(ctx, [[Theme signal] colorWithAlphaComponent:0.32f].CGColor);
     CGContextMoveToPoint(ctx, cx - 9, cy);
     CGContextAddLineToPoint(ctx, cx - 3, cy);
     CGContextMoveToPoint(ctx, cx + 3, cy);
@@ -199,7 +199,7 @@ static const CGFloat kWorldSpan = kWorldHalf * 2.0f;
 
     NSDictionary *scale = @{
         NSFontAttributeName: [Theme mono:8],
-        NSForegroundColorAttributeName: [Theme.faint],
+        NSForegroundColorAttributeName: [[Theme faint]],
         NSKernAttributeName: @(0.6),
     };
     [@"GRID 14 M" drawAtPoint:CGPointMake(14, CGRectGetMaxY(map) + 3)
@@ -245,9 +245,9 @@ static const CGFloat kWorldSpan = kWorldHalf * 2.0f;
         if (!CGRectContainsPoint(CGRectInset(map, -8, -8), CGPointMake(px, py))) continue;
 
         BOOL local = (d.flags & 1u) != 0;
-        UIColor *fill = d.camp == 1 ? Theme.ally
-                       : d.camp == 2 ? Theme.threat
-                                     : Theme.neutral;
+        UIColor *fill = d.camp == 1 ? [Theme ally]
+                       : d.camp == 2 ? [Theme threat]
+                                     : [Theme neutral];
         CGFloat radius = local ? 7.0f : 4.5f;
 
         CGContextSetFillColorWithColor(ctx, fill.CGColor);
@@ -256,7 +256,7 @@ static const CGFloat kWorldSpan = kWorldHalf * 2.0f;
 
         CGContextSetLineWidth(ctx, local ? 2.0f : 1.0f);
         CGContextSetStrokeColorWithColor(ctx,
-            (local ? [UIColor whiteColor] : [Theme.ink colorWithAlphaComponent:0.9f]).CGColor);
+            (local ? [UIColor whiteColor] : [[Theme ink] colorWithAlphaComponent:0.9f]).CGColor);
         CGContextStrokeEllipseInRect(ctx, CGRectMake(px - radius, py - radius,
                                                      radius * 2, radius * 2));
 
@@ -264,7 +264,7 @@ static const CGFloat kWorldSpan = kWorldHalf * 2.0f;
             NSString *hid = [NSString stringWithFormat:@"%u", d.heroId];
             NSDictionary *attrs = @{
                 NSFontAttributeName: [Theme mono:8],
-                NSForegroundColorAttributeName: [Theme.dim colorWithAlphaComponent:0.95f],
+                NSForegroundColorAttributeName: [[Theme dim] colorWithAlphaComponent:0.95f],
             };
             CGSize hs = [hid sizeWithAttributes:attrs];
             [hid drawAtPoint:CGPointMake(px - hs.width * 0.5f, py + radius + 3)
@@ -280,20 +280,20 @@ static const CGFloat kWorldSpan = kWorldHalf * 2.0f;
 
     NSString *title = @"NO CONTACTS";
     NSString *line  = @"daemon returned an empty frame";
-    UIColor *tint   = Theme.faint;
+    UIColor *tint   = [Theme faint];
 
     if (self.mode == RadarModeOffline) {
         title = @"NO LINK";
         line  = @"mlespd is not answering on :28960";
-        tint  = Theme.threat;
+        tint  = [Theme threat];
     } else if (self.mode == RadarModeWaiting) {
         title = @"NO TARGET";
         line  = @"start Mobile Legends to attach";
-        tint  = Theme.ally;
+        tint  = [Theme ally];
     } else if (self.mode == RadarModeScanning) {
         title = @"DISCOVERING";
         line  = @"offset scan running on the daemon";
-        tint  = Theme.signal;
+        tint  = [Theme signal];
     }
 
     NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
@@ -312,7 +312,7 @@ static const CGFloat kWorldSpan = kWorldHalf * 2.0f;
                                  map.size.width, 16);
     [line drawInRect:lineRect withAttributes:@{
         NSFontAttributeName: [Theme mono:8.5],
-        NSForegroundColorAttributeName: [Theme.faint colorWithAlphaComponent:0.9f],
+        NSForegroundColorAttributeName: [[Theme faint] colorWithAlphaComponent:0.9f],
         NSParagraphStyleAttributeName: ps,
     }];
 }

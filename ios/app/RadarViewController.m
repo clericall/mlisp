@@ -51,7 +51,7 @@
     [self setNeedsLayout];
 
     [self.dot.layer removeAnimationForKey:@"mlesp.pulse"];
-    if (pulsing && !UIAccessibilityIsReduceMotionEnabled) {
+    if (pulsing && !UIAccessibilityIsReduceMotionEnabled()) {
         CABasicAnimation *a = [CABasicAnimation animationWithKeyPath:@"opacity"];
         a.fromValue = @1.0;
         a.toValue = @0.25;
@@ -593,7 +593,7 @@
 }
 
 - (void)animateRetryPressed:(BOOL)pressed {
-    if (UIAccessibilityIsReduceMotionEnabled) {
+    if (UIAccessibilityIsReduceMotionEnabled()) {
         self.retry.backgroundColor = pressed ? [Theme signalDim] : [Theme signal];
         return;
     }
